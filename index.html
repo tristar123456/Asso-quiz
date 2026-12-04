@@ -1,0 +1,218 @@
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Wortlos</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Lilita+One&family=Nunito:wght@500;700;900&display=swap" rel="stylesheet">
+<style>
+:root{--bg:#1d3cc9;--bg2:#1631a8;--card:#fffdf6;--ink:#15172b;--y:#ffd23f;--ok:#3ddc84;--soft:rgba(255,255,255,.14)}
+*{box-sizing:border-box;min-width:0}
+html,body{min-height:100%;margin:0}
+body{background:var(--bg);color:#fff;font:17px/1.45 Nunito,system-ui,sans-serif;overflow-x:clip}
+.wrap{max-width:1240px;margin:0 auto;padding:16px max(4vw,16px) 32px}
+.narrow{max-width:560px}
+h1,h2,.disp{font-family:"Lilita One",Nunito,sans-serif;font-weight:400;line-height:1.05;margin:0}
+h1{font-size:clamp(44px,8vw,72px)}
+h2{font-size:clamp(26px,4vw,36px)}
+p{margin:.4em 0}
+.bar{display:flex;flex-wrap:wrap;gap:8px 20px;align-items:center;justify-content:space-between;margin-bottom:14px}
+.pill{background:var(--soft);border-radius:999px;padding:6px 14px;font-weight:900;white-space:nowrap}
+.timer{font-family:"Lilita One";font-size:34px;min-width:2.4em;text-align:center;background:var(--y);color:var(--ink);border-radius:14px;padding:2px 10px}
+.timer.low{background:#ff4b3e;color:#fff}
+.panel{background:var(--bg2);border-radius:20px;padding:16px;box-shadow:inset 0 0 0 2px var(--soft)}
+.grid{display:grid;gap:16px}
+@media(min-width:900px){.grid.two{grid-template-columns:minmax(0,1.5fr) minmax(0,1fr)}}
+.lab{font-weight:900;font-size:14px;opacity:.8;margin-bottom:6px}
+.cards{display:flex;flex-wrap:wrap;gap:10px}
+.card{background:var(--card);color:var(--ink);font-family:"Lilita One",sans-serif;font-size:clamp(20px,3vw,30px);padding:12px 16px;border-radius:12px;box-shadow:0 3px 0 rgba(0,0,0,.25);text-align:center;border:0}
+.host .card{font-size:clamp(26px,3.4vw,44px);padding:16px 22px}
+.step{margin-bottom:16px}.step:last-child{margin-bottom:0}
+.muted{opacity:.7;font-weight:700}
+button{font:inherit;font-weight:900;border:0;border-radius:14px;padding:12px 18px;min-height:48px;cursor:pointer;color:var(--ink);background:var(--y)}
+button:disabled{opacity:.45;cursor:default}
+button.ghost{background:transparent;color:#fff;box-shadow:inset 0 0 0 2px rgba(255,255,255,.5)}
+button.ok{background:var(--ok)}
+.row{display:flex;gap:10px;flex-wrap:wrap}.row>*{flex:1 1 160px}
+input,select{font:inherit;font-size:17px;width:100%;padding:12px;border-radius:12px;border:0;background:#fff;color:var(--ink)}
+label{display:block;font-weight:900;margin:12px 0 6px}
+.hand .card{cursor:pointer;transition:transform .12s}
+.hand .card.sel{background:var(--y);transform:translateY(-5px) rotate(-2deg)}
+.secret{background:var(--card);color:var(--ink);border-radius:16px;padding:12px;text-align:center;cursor:pointer;border:4px dashed #ff4b3e}
+.secret .w{font-family:"Lilita One";font-size:clamp(32px,9vw,48px);line-height:1.1}
+.feed{display:flex;flex-direction:column;gap:8px}
+.g{display:flex;align-items:center;justify-content:space-between;gap:10px;background:var(--soft);border-radius:12px;padding:8px 12px}
+.g b{font-size:19px}.host .g b{font-size:24px}
+.g small{display:block;opacity:.75;font-weight:700}
+.heat{min-width:3.2em;text-align:center;border-radius:10px;padding:4px 8px;font-weight:900;color:#fff;text-shadow:0 1px 2px rgba(0,0,0,.4);white-space:nowrap}
+.g.win{background:var(--ok);color:var(--ink)}
+.rate{display:grid;grid-template-columns:repeat(11,minmax(0,1fr));gap:3px;margin-top:6px}
+.rate button{padding:6px 0;min-height:36px;font-size:14px;border-radius:8px;color:#fff;text-shadow:0 1px 2px rgba(0,0,0,.4)}
+.rate button.on{outline:3px solid #fff}
+.gx{background:var(--soft);border-radius:12px;padding:8px 10px}
+.players{display:flex;flex-wrap:wrap;gap:8px}
+.players span.off{opacity:.45}
+.code{font-family:"Lilita One";font-size:clamp(64px,12vw,140px);letter-spacing:.06em;line-height:1;color:var(--y)}
+#qr{background:#fff;padding:10px;border-radius:12px;display:inline-block}
+.big{font-size:clamp(56px,10vw,120px)}
+.center{text-align:center}
+.rank{display:flex;justify-content:space-between;gap:10px;padding:10px 0;border-bottom:1px solid var(--soft);font-weight:900;font-size:20px}
+.err{background:#ff4b3e;border-radius:12px;padding:10px 14px;font-weight:900;margin-top:10px}
+</style>
+</head>
+<body>
+<div id="app"></div>
+<script src="https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
+<script>
+{
+const WORDS=`Socke Toaster Gartenzwerg Kaffeefahrt Montagmorgen Fremdschämen Hüftgold Hochzeit Sarg Pinguin Bügeleisen Döner Schlager Glitzer Oma Kater Muskelkater Ohrwurm Wackelpudding Schnorchel Lametta Raclette Bierbauch Brille Zahnspange Einhorn Flamingo Faultier Wäscheklammer Klopapier Stau Baustelle Ampel Kreisverkehr Bahnhof Verspätung Funkloch WLAN Akku Ladekabel Selfie Influencer Podcast Karaoke Disco Konfetti Polonaise Bierzelt Dirndl Lederhose Weihnachtsmann Osterhase Zahnfee Weihnachtsmarkt Glühwein Lebkuchen Silvester Böller Vorsatz Fitnessstudio Proteinshake Yoga Sauna Bademantel Jogginghose Pyjama Wecker Schlummertaste Espresso Teebeutel Kühlschrank Mikrowelle Spülmaschine Staubsauger Wollmaus Kaugummi Pommes Ketchup Currywurst Schnitzel Spaghetti Pizza Ananas Avocado Rosenkohl Knoblauch Zwiebel Chili Popcorn Gummibärchen Schokolade Torte Kerze Geburtstag Überraschung Gutschein Zirkus Clown Zauberer Pirat Ritter Burg Drache Vampir Zombie Geist Hexe Mumie Astronaut Rakete Mond Ufo Alien Roboter Dinosaurier Höhlenmensch Wikinger Cowboy Detektiv Polizei Feuerwehr Zahnarzt Spritze Pflaster Schnupfen Taschentuch Schluckauf Gähnen Schnarchen Bauchnabel Glatze Perücke Schnurrbart Lockenwickler Haarspray Föhn Friseur Tattoo Krawatte Anzug Flip-Flops Gummistiefel Regenschirm Gewitter Regenbogen Schneemann Schlitten Après-Ski Strand Sonnenbrand Liegestuhl Handtuch Sandburg Qualle Hai Delfin Wal Krake Hummer Möwe Leuchtturm Kreuzfahrt Camping Zelt Mücke Lagerfeuer Marshmallow Wohnmobil Rucksack Koffer Flughafen Jetlag Souvenir Postkarte Eiffelturm Pyramide Kamel Wüste Palme Kokosnuss Hängematte Dschungel Affe Banane Gorilla Löwe Giraffe Zebra Nilpferd Elefant Erdmännchen Igel Eichhörnchen Maulwurf Hamster Meerschweinchen Katze Dackel Mops Papagei Goldfisch Huhn Ei Kuh Schwein Schaf Ziege Esel Pony Traktor Bauernhof Vogelscheuche Rasenmäher Grill Bratwurst Nachbar Gartenzaun Klingel Paket Postbote Rechnung Finanzamt Bürokratie Formular Stempel Drucker Papierstau Meeting Chef Praktikant Feierabend Urlaub Freitag Brückentag Homeoffice Videocall Passwort Update Tastatur Maus Joystick Highscore Endgegner Schach Lotto Bingo Kasino Jackpot Würfel Joker Puzzle Kreuzworträtsel Quiz Talkshow Dschungelcamp Castingshow Kochshow Krimi Horrorfilm Liebesfilm Kino Serienmarathon Spoiler Fernbedienung Sofa Couchpotato Kissen Kuscheltier Teddy Schnuller Windel Baby Kinderwagen Spielplatz Rutsche Schaukel Sandkasten Trampolin Hüpfburg Wasserpistole Wasserbombe Seifenblase Luftballon Papierflieger Kreide Schule Hausaufgaben Zeugnis Lehrer Pausenbrot Spickzettel Studium WG Mitbewohner Putzplan Pfand Flaschenöffner Bier Sekt Cocktail Strohhalm Eiswürfel Türsteher Tanzfläche Nebelmaschine DJ Playlist Kopfhörer Mikrofon Gitarre Schlagzeug Blockflöte Triangel Dudelsack Oper Ballett Tutu Pantomime Zylinder Monokel Butler Königin Krone Thron Prinzessin Frosch Kuss Liebesbrief Date Heiratsantrag Ehering Brautstrauß Junggesellenabschied Flitterwochen Schwiegereltern Familienfeier Kaffeeklatsch Tupperparty Flohmarkt Schnäppchen Einkaufswagen Kassenzettel Warteschlange Drängler Hupe Navi Blitzer Strafzettel Einparken Fahrrad Platten E-Scooter Skateboard Rollator Seniorenteller Reisebus Raststätte Duschvorhang Badewanne Quietscheente Zahnpasta Zahnseide Deo Parfüm Schaumbad Nagellack Pickel Gesichtsmaske Gurke Kartoffelsalat Senf Brezel Weißwurst Sauerkraut Fondue Stinkekäse Fischstäbchen Spinat Pfütze Regenwurm Schnecke Marienkäfer Biene Wespe Spinne Fliegenklatsche Mausefalle Wischmopp Hausmeister Aufzug Fahrstuhlmusik Rolltreppe Umkleidekabine Spiegel Waage Diät Smoothie Hafermilch Barista Croissant Bäcker Spiegelei Marmelade Bienenstich Krümel Staubsaugerroboter Sprachassistent Antenne Satellit Sternschnuppe Horoskop Glückskeks Kleeblatt Hufeisen Schornsteinfeger Pech Bananenschale Fettnäpfchen Lachanfall Kissenschlacht Schneeballschlacht Tortenschlacht Freibad Sprungturm Arschbombe Bademeister Pommesbude Eiswagen Zuckerwatte Kirmes Autoscooter Achterbahn Riesenrad Geisterbahn Plüschtier Wasserbett Hochbett Kuckucksuhr Trompete Fanfare Pokal Medaille Marathon Schwimmflügel Taucherbrille Wetterbericht Glatteis Streusalz Schneeschippe Heizung Wärmflasche Kamin Strickpulli Weihnachtspulli Adventskalender Wichteln Plätzchen Nussknacker Rentier Schornstein Tannenbaum Christbaumkugel Bescherung Geschenkpapier Umtausch`.split(/\s+/).filter(Boolean);
+const DECK=[...new Set(WORDS)];
+const TEST=location.search.includes('test');
+const PFX='wortlos-bmg-';
+const app=document.getElementById('app');
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const shuffle=a=>{for(let i=a.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[a[i],a[j]]=[a[j],a[i]]}return a};
+const heat=n=>`hsl(${Math.round(200-(n-1)*(195/9))} 85% 50%)`;
+const LBL=['','eiskalt','sehr kalt','kalt','kühl','lauwarm','warm','wärmer','heiß','sehr heiß','brennt!'];
+const clean=s=>String(s||'').replace(/\s+/g,' ').trim().slice(0,40);
+const store={get(k){try{return localStorage.getItem(k)}catch(e){return null}},set(k,v){try{localStorage.setItem(k,v)}catch(e){}}};
+let myPid=null;try{myPid=sessionStorage.getItem('wl-pid')}catch(e){}if(!myPid){myPid=Math.random().toString(36).slice(2,10);try{sessionStorage.setItem('wl-pid',myPid)}catch(e){}}
+let view='home',err='',G=null,S=null,conn=null,qrDone=false;
+
+/* ---------- Transport: PeerJS, oder BroadcastChannel im Testmodus ---------- */
+function mkConn(send){const c={send,ondata:null,onclose:null,_d(d){c.ondata&&c.ondata(d)},_x(){c.onclose&&c.onclose()}};return c}
+function hostListen(code,onConn,onReady,onErr){
+  if(TEST){const bc=new BroadcastChannel(PFX+code),cs={};bc.onmessage=e=>{const m=e.data;if(m.to!=='host')return;let c=cs[m.from];if(m.bye){if(c){c._x();delete cs[m.from]}return}if(!c){c=cs[m.from]=mkConn(d=>bc.postMessage({to:m.from,d}));onConn(c)}c._d(m.d)};setTimeout(onReady,0);return}
+  if(!window.Peer){onErr('Verbindung konnte nicht geladen werden.');return}
+  const peer=new Peer(PFX+code);
+  peer.on('open',onReady);
+  peer.on('error',e=>onErr(e.type==='unavailable-id'?'Code schon vergeben, bitte neu laden.':'Verbindungsfehler: '+e.type));
+  peer.on('connection',pc=>{const c=mkConn(d=>{try{pc.send(d)}catch(x){}});pc.on('open',()=>onConn(c));pc.on('data',d=>c._d(d));pc.on('close',()=>c._x())});
+}
+function joinRoom(code,onOpen,onErr){
+  if(TEST){const id='t'+Math.random().toString(36).slice(2),bc=new BroadcastChannel(PFX+code);const c=mkConn(d=>bc.postMessage({to:'host',from:id,d}));bc.onmessage=e=>{if(e.data.to===id)c._d(e.data.d)};addEventListener('pagehide',()=>bc.postMessage({to:'host',from:id,bye:1}));setTimeout(()=>onOpen(c),30);return}
+  if(!window.Peer){onErr('Verbindung konnte nicht geladen werden.');return}
+  const peer=new Peer();
+  peer.on('error',e=>onErr(e.type==='peer-unavailable'?'Raum nicht gefunden. Code prüfen.':'Verbindungsfehler: '+e.type));
+  peer.on('open',()=>{const pc=peer.connect(PFX+code,{reliable:true});const c=mkConn(d=>{try{pc.send(d)}catch(x){}});pc.on('open',()=>onOpen(c));pc.on('data',d=>c._d(d));pc.on('close',()=>c._x())});
+}
+
+/* ---------- Host: hält den Spielstand ---------- */
+const conns=new Map();
+function genCode(){const L='ABCDEFGHJKLMNPQRSTUVWXYZ';return Array.from({length:4},()=>L[Math.floor(Math.random()*L.length)]).join('')}
+function hostStart(){
+  const code=genCode();
+  G={code,players:{},order:[],phase:'lobby',settings:{total:8,budgets:[3,2,1],timer:60,hand:7},n:0,deck:[],secret:'',step:0,stepState:'laying',hand:[],laid:[],guesses:[],gid:0,deadline:0,swapped:false,last:null,log:[]};
+  view='connecting';render();
+  hostListen(code,c=>{c.ondata=m=>onMsg(c,m);c.onclose=()=>{const p=G.players[conns.get(c)];conns.delete(c);if(p)p.online=false;sync()}},()=>{view='host';render()},e=>{err=e;view='home';render()});
+}
+const exPid=()=>G.order[G.n%G.order.length];
+function draw(k){const out=[],used=new Set([G.secret,...G.laid.flat(),...G.hand]);while(out.length<k){if(!G.deck.length)G.deck=shuffle(DECK.filter(w=>!used.has(w)));const w=G.deck.pop();if(w&&!used.has(w)&&!out.includes(w))out.push(w)}return out}
+function newTerm(){G.phase='play';G.step=0;G.laid=[];G.guesses=[];G.hand=[];G.secret='';G.secret=draw(1)[0];G.hand=draw(G.settings.hand);G.stepState='laying';G.swapped=false;G.last=null}
+function startGame(){G.deck=shuffle([...DECK]);G.n=0;G.log=[];G.order.forEach(p=>G.players[p].score=0);newTerm();sync()}
+function advance(){if(G.step<G.settings.budgets.length-1){G.step++;G.hand=[];G.hand=draw(G.settings.hand);G.stepState='laying'}else reveal(null)}
+function reveal(g){const pts=g?G.settings.budgets.length-G.step:0;const ex=G.players[exPid()];if(g){G.players[g.pid].score+=pts;if(ex)ex.score+=pts;g.ok=true}G.last={word:G.secret,winner:g?G.players[g.pid].name:null,ex:ex?ex.name:'',pts,guesses:G.guesses.slice()};G.log.push({word:G.secret,winner:G.last.winner,pts,cards:G.laid.flat()});G.phase='reveal'}
+function nextTerm(){G.n++;if(G.n>=G.settings.total)G.phase='end';else newTerm();sync()}
+function onMsg(c,m){
+  if(!m||typeof m!=='object')return;
+  if(m.t==='join'){const pid=clean(m.pid).slice(0,12);if(!pid)return;let p=G.players[pid];if(!p){if(G.order.length>=12)return;p=G.players[pid]={name:clean(m.name).slice(0,16)||'Gast',score:0};G.order.push(pid)}p.online=true;conns.set(c,pid);sync();return}
+  const pid=conns.get(c);if(!pid||G.phase!=='play')return;
+  const isEx=pid===exPid(),b=G.settings.budgets[G.step];
+  if(m.t==='lay'&&isEx&&G.stepState==='laying'&&Array.isArray(m.idx)){const idx=[...new Set(m.idx)].filter(i=>Number.isInteger(i)&&i>=0&&i<G.hand.length).slice(0,b);G.laid[G.step]=idx.map(i=>G.hand[i]);G.stepState='guessing';G.deadline=G.settings.timer?Date.now()+G.settings.timer*1000:0}
+  else if(m.t==='swap'&&isEx&&G.step===0&&G.stepState==='laying'&&!G.swapped){G.swapped=true;const old=G.secret;G.secret='';G.secret=draw(1)[0];G.deck.unshift(old)}
+  else if(m.t==='guess'&&!isEx&&G.stepState==='guessing'){const t=clean(m.text);if(!t||G.guesses.length>=60)return;if(G.guesses.some(g=>g.text.toLowerCase()===t.toLowerCase()&&g.pid===pid))return;G.guesses.push({id:++G.gid,pid,text:t,score:0,step:G.step})}
+  else if(m.t==='rate'&&isEx){const g=G.guesses.find(x=>x.id===m.id);if(g&&m.score>=1&&m.score<=10)g.score=m.score|0}
+  else if(m.t==='ok'&&isEx){const g=G.guesses.find(x=>x.id===m.id);if(g)reveal(g)}
+  else if(m.t==='next'&&isEx&&G.stepState==='guessing')advance();
+  else return;
+  sync();
+}
+function viewFor(pid){
+  const isEx=G.phase==='play'&&pid===exPid();
+  return{code:G.code,phase:G.phase,n:G.n,total:G.settings.total,budgets:G.settings.budgets,step:G.step,stepState:G.stepState,laid:G.laid,
+    guesses:G.guesses.map(g=>({id:g.id,text:g.text,score:g.score,step:g.step,ok:!!g.ok,name:(G.players[g.pid]||{}).name,mine:g.pid===pid})),
+    players:G.order.map(p=>({name:G.players[p].name,score:G.players[p].score,online:G.players[p].online,me:p===pid})),
+    exName:G.order.length?(G.players[exPid()]||{}).name:'',isEx,secret:isEx?G.secret:null,hand:isEx&&G.stepState==='laying'?G.hand:null,swapped:G.swapped,
+    remain:G.deadline&&G.stepState==='guessing'?Math.max(0,G.deadline-Date.now()):null,last:G.last,log:G.phase==='end'?G.log:null};
+}
+function sync(){for(const[c,pid]of conns)c.send({t:'state',s:viewFor(pid)});if(view==='host')render()}
+setInterval(()=>{if(!G||G.phase!=='play'||G.stepState!=='guessing'||!G.deadline)return;if(Date.now()>=G.deadline){advance();sync()}else if(view==='host')tick()},500);
+
+/* ---------- Spieler ---------- */
+function playerJoin(code,name){
+  store.set('wl-name',name);view='connecting';err='';render();
+  joinRoom(code,c=>{conn=c;c.ondata=m=>{if(m&&m.t==='state'){S=m.s;S._at=Date.now();view='player';render()}};c.onclose=()=>{err='Verbindung verloren. Seite neu laden und wieder beitreten.';view='home';render()};c.send({t:'join',pid:myPid,name})},e=>{err=e;view='home';render()});
+}
+const send=m=>conn&&conn.send(m);
+let sel=[],hideSecret=false,rateOpen=null;
+setInterval(()=>{if(view==='player'&&S&&S.remain!=null)tick()},500);
+
+/* ---------- Darstellung ---------- */
+function remainOf(src){if(src===G)return G.deadline?Math.max(0,Math.ceil((G.deadline-Date.now())/1000)):null;if(!src||src.remain==null)return null;return Math.max(0,Math.ceil((src.remain-(Date.now()-src._at))/1000))}
+function tick(){const el=document.getElementById('tm');if(!el)return;const r=remainOf(view==='host'?G:S);if(r==null)return;el.textContent=r;el.classList.toggle('low',r<=10)}
+function board(laid,budgets,step,stepState,exName){let h='';for(let i=0;i<=step;i++){const c=laid[i];h+=`<div class="step"><div class="lab">Runde ${i+1} · bis zu ${budgets[i]} ${budgets[i]===1?'Karte':'Karten'}</div><div class="cards">${c?(c.length?c.map(w=>`<div class="card">${esc(w)}</div>`).join(''):'<span class="muted">keine Karte gelegt</span>'):`<span class="muted">${esc(exName)} sucht Karten aus…</span>`}</div></div>`}return h}
+const badge=s=>s?`<span class="heat" style="background:${heat(s)}">${s} · ${LBL[s]}</span>`:'<span class="heat" style="background:rgba(255,255,255,.2)">?</span>';
+function feed(gs,opts={}){if(!gs.length)return'<p class="muted">Noch keine Tipps.</p>';return`<div class="feed">${gs.slice().reverse().map(g=>`<div class="g${g.ok?' win':''}"><div><b>${esc(g.text)}</b><small>${esc(g.name)}${g.mine?' (du)':''} · Runde ${g.step+1}</small></div>${badge(g.score)}</div>`).join('')}</div>`}
+function scoreboard(ps){return`<div class="players">${ps.slice().sort((a,b)=>b.score-a.score).map(p=>`<span class="pill ${p.online?'':'off'}">${esc(p.name)}${p.me?' (du)':''} · ${p.score}</span>`).join('')}</div>`}
+function hostView(){
+  const url=location.href.split('#')[0].split('?')[0]+(TEST?'?test':'')+'#'+G.code;
+  const ps=G.order.map(p=>({name:G.players[p].name,score:G.players[p].score,online:G.players[p].online}));
+  if(G.phase==='lobby'){const s=G.settings;return`<div class="grid two"><div class="panel center"><p class="lab">Handy raus, Seite öffnen und Code eingeben</p><div class="code">${G.code}</div><p class="muted" style="overflow-wrap:anywhere">${esc(url)}</p><div id="qr"></div></div>
+  <div class="panel"><h2>Wortlos</h2><p>Einer erklärt einen geheimen Begriff nur mit zufälligen Wortkarten. Alle anderen raten am Handy, der Erklärer bewertet jeden Tipp von 1 bis 10.</p><div class="lab" style="margin-top:14px">Dabei (${ps.length})</div>${ps.length?scoreboard(ps):'<p class="muted">Wartet auf Mitspieler…</p>'}
+  <label for="tot">Begriffe</label><select id="tot">${[4,6,8,10,12,16].map(n=>`<option${n===s.total?' selected':''}>${n}</option>`).join('')}</select>
+  <label for="bud">Karten pro Runde</label><select id="bud">${['3,2,1','3,2','2,2,1','2,1,1'].map(v=>`<option${v===s.budgets.join(',')?' selected':''}>${v}</option>`).join('')}</select>
+  <label for="hnd">Handkarten zur Auswahl</label><select id="hnd">${[5,7,10].map(n=>`<option${n===s.hand?' selected':''}>${n}</option>`).join('')}</select>
+  <label for="tim">Zeit zum Raten pro Runde</label><select id="tim">${[[30,'30 Sek.'],[45,'45 Sek.'],[60,'60 Sek.'],[90,'90 Sek.'],[0,'ohne Timer']].map(([v,t])=>`<option value="${v}"${v===s.timer?' selected':''}>${t}</option>`).join('')}</select>
+  <div class="row" style="margin-top:16px"><button id="start"${ps.length<2?' disabled':''}>${ps.length<2?'Mindestens 2 Mitspieler':'Spiel starten'}</button></div></div></div>`}
+  const top=`<div class="bar"><span class="pill">Code ${G.code}</span><span class="pill">Begriff ${Math.min(G.n+1,G.settings.total)}/${G.settings.total}</span>${G.phase==='play'?`<span class="pill">Erklärt: ${esc(G.players[exPid()].name)}</span>`:''}${G.phase==='play'&&G.stepState==='guessing'&&G.deadline?`<span class="timer" id="tm">${remainOf(G)}</span>`:''}</div>`;
+  if(G.phase==='play')return top+`<div class="grid two"><div class="panel">${board(G.laid,G.settings.budgets,G.step,G.stepState,G.players[exPid()].name)}</div><div class="panel"><div class="lab">Tipps</div>${feed(G.guesses.map(g=>({...g,name:G.players[g.pid].name})))}</div></div><div style="margin-top:16px">${scoreboard(ps)}</div>`;
+  if(G.phase==='reveal'){const L=G.last;return top+`<div class="center"><p class="lab">${L.winner?esc(L.winner)+' hat es erraten! +'+L.pts+' für '+esc(L.winner)+' und '+esc(L.ex):'Nicht erraten'}</p><div class="disp big" style="color:${L.winner?'var(--ok)':'var(--y)'}">${esc(L.word)}</div></div><div class="grid two" style="margin-top:16px"><div class="panel">${board(G.laid,G.settings.budgets,G.step,'done','')}</div><div class="panel"><div class="lab">Alle Tipps</div>${feed(L.guesses.map(g=>({...g,name:G.players[g.pid].name})))}</div></div><div class="row" style="margin-top:16px"><button id="nextterm">${G.n+1>=G.settings.total?'Zum Ergebnis':'Nächster Begriff'}</button></div>`}
+  if(G.phase==='end')return`<div class="center"><p class="lab">Endstand</p><h1>${esc((ps.slice().sort((a,b)=>b.score-a.score)[0]||{}).name)} gewinnt!</h1></div><div class="grid two" style="margin-top:16px"><div class="panel">${ps.slice().sort((a,b)=>b.score-a.score).map((p,i)=>`<div class="rank"><span>${i+1}. ${esc(p.name)}</span><span>${p.score}</span></div>`).join('')}</div><div class="panel"><div class="lab">Alle Begriffe</div>${G.log.map(l=>`<div class="rank" style="font-size:16px"><span>${esc(l.word)} <span class="muted">· ${esc(l.cards.join(', '))}</span></span><span>${l.winner?esc(l.winner):'✗'}</span></div>`).join('')}</div></div><div class="row" style="margin-top:16px"><button id="again">Neue Runde mit allen</button></div>`;
+  return'';
+}
+function playerView(){
+  const s=S,top=`<div class="bar"><span class="pill">${esc((s.players.find(p=>p.me)||{}).name)} · ${(s.players.find(p=>p.me)||{}).score||0} P.</span>${s.phase==='play'||s.phase==='reveal'?`<span class="pill">Begriff ${Math.min(s.n+1,s.total)}/${s.total}</span>`:''}${s.remain!=null?`<span class="timer" id="tm">${remainOf(s)}</span>`:''}</div>`;
+  if(s.phase==='lobby')return top+`<div class="panel center"><h2>Du bist drin!</h2><p>Warte, bis das Spiel auf dem großen Bildschirm startet.</p><div style="margin-top:12px">${scoreboard(s.players)}</div></div>`;
+  if(s.phase==='play'&&s.isEx){const b=s.budgets[s.step];let h=top+`<div class="secret" id="sec"><div class="lab" style="color:#ff4b3e">${hideSecret?'Antippen zum Anzeigen':'Dein Begriff · Runde '+(s.step+1)+'/'+s.budgets.length}</div><div class="w">${hideSecret?'• • •':esc(s.secret)}</div></div>`;
+    if(s.stepState==='laying'){h+=`<p style="margin-top:14px"><b>Wähle bis zu ${b} ${b===1?'Karte':'Karten'}.</b></p><div class="cards hand">${s.hand.map((w,i)=>`<button class="card${sel.includes(i)?' sel':''}" data-i="${i}">${esc(w)}</button>`).join('')}</div><div class="row" style="margin-top:14px"><button id="lay">${sel.length?sel.length+(sel.length===1?' Karte':' Karten')+' legen':'Ohne Karte weiter'}</button>${s.step===0&&!s.swapped?'<button class="ghost" id="swap">Begriff tauschen (1x)</button>':''}</div>`}
+    else{const gs=s.guesses.slice().reverse();h+=`<p style="margin-top:14px"><b>Tipp antippen, dann bewerten oder ✓ für richtig.</b></p><div class="feed">${gs.length?gs.map(g=>`<div class="gx"><div class="g" style="background:none;padding:0" data-g="${g.id}"><div><b>${esc(g.text)}</b><small>${esc(g.name)}</small></div>${badge(g.score)}</div>${rateOpen===g.id||!g.score?`<div class="rate">${Array.from({length:10},(_,i)=>`<button style="background:${heat(i+1)}" class="${g.score===i+1?'on':''}" data-r="${g.id}:${i+1}">${i+1}</button>`).join('')}<button class="ok" data-ok="${g.id}">✓</button></div>`:''}</div>`).join(''):'<p class="muted">Warte auf Tipps…</p>'}</div><div class="row" style="margin-top:14px"><button class="ghost" id="next">${s.step+1<s.budgets.length?'Weiter: neue Karten':'Aufgeben und aufdecken'}</button></div>`}
+    return h+`<div class="panel" style="margin-top:14px">${board(s.laid,s.budgets,s.step,s.stepState,'Du')}</div>`}
+  if(s.phase==='play'){const mine=s.guesses.filter(g=>g.mine);return top+`<div class="panel">${board(s.laid,s.budgets,s.step,s.stepState,s.exName)}</div>${s.stepState==='guessing'?`<form id="gf" class="row" style="margin-top:14px"><input id="guess" placeholder="Dein Tipp" autocomplete="off" maxlength="40" enterkeyhint="send"><button style="flex:0 0 auto">Raten</button></form>`:`<p class="muted" style="margin-top:14px">${esc(s.exName)} sucht gerade Karten aus.</p>`}<div class="lab" style="margin-top:14px">Alle Tipps</div>${feed(s.guesses)}`}
+  if(s.phase==='reveal'){const L=s.last;return top+`<div class="center panel"><p class="lab">${L.winner?esc(L.winner)+' hat es erraten!':'Nicht erraten'}</p><div class="disp" style="font-size:clamp(40px,12vw,72px);color:${L.winner?'var(--ok)':'var(--y)'}">${esc(L.word)}</div><p class="muted">Gleich geht's weiter.</p></div><div style="margin-top:14px">${scoreboard(s.players)}</div>`}
+  if(s.phase==='end')return top+`<div class="panel"><h2>Endstand</h2>${s.players.slice().sort((a,b)=>b.score-a.score).map((p,i)=>`<div class="rank"><span>${i+1}. ${esc(p.name)}${p.me?' (du)':''}</span><span>${p.score}</span></div>`).join('')}</div>`;
+  return top;
+}
+function homeView(){const code=(location.hash.slice(1)||'').toUpperCase().replace(/[^A-Z]/g,'').slice(0,4);return`<div class="narrow" style="margin:0 auto"><h1>Wortlos</h1><p>Erkläre Begriffe nur mit zufälligen Wortkarten. Prototyp von BlueMind Games.</p>
+<form id="jf" class="panel" style="margin-top:18px"><h2>Mitspielen</h2><label for="jc">Raumcode</label><input id="jc" value="${esc(code)}" maxlength="4" autocapitalize="characters" autocomplete="off" placeholder="z. B. KXTP"><label for="jn">Dein Name</label><input id="jn" value="${esc(store.get('wl-name')||'')}" maxlength="16" autocomplete="off"><div class="row" style="margin-top:14px"><button>Beitreten</button></div></form>
+<div class="panel" style="margin-top:16px"><h2>Großer Bildschirm</h2><p>Öffne die Seite am Laptop oder Fernseher und starte dort den Raum. Alle anderen treten mit dem Handy bei.</p><div class="row" style="margin-top:10px"><button class="ghost" id="host">Neuen Raum starten</button></div></div>${err?`<div class="err">${esc(err)}</div>`:''}</div>`}
+function render(){
+  const a=document.activeElement,keep=a&&a.id==='guess'?{v:a.value,s:a.selectionStart}:null;
+  let h=view==='home'?homeView():view==='connecting'?'<div class="center" style="padding-top:20vh"><h2>Verbinde…</h2></div>':view==='host'?hostView():view==='player'&&S?playerView():'';
+  app.innerHTML=`<div class="wrap ${view==='host'?'host':''}">${h}</div>`;
+  if(keep){const i=document.getElementById('guess');if(i){i.value=keep.v;i.focus();try{i.setSelectionRange(keep.s,keep.s)}catch(e){}}}
+  bind();
+}
+function bind(){
+  const on=(id,f)=>{const e=document.getElementById(id);if(e)e.onclick=f};
+  on('host',hostStart);
+  const jf=document.getElementById('jf');if(jf)jf.onsubmit=e=>{e.preventDefault();const c=document.getElementById('jc').value.toUpperCase().replace(/[^A-Z]/g,''),n=clean(document.getElementById('jn').value).slice(0,16);if(c.length!==4){err='Der Code hat 4 Buchstaben.';render();return}if(!n){err='Bitte gib deinen Namen ein.';render();return}playerJoin(c,n)};
+  const qr=document.getElementById('qr');if(qr&&window.QRCode){new QRCode(qr,{text:location.href.split('#')[0].split('?')[0]+(TEST?'?test':'')+'#'+G.code,width:180,height:180})}
+  ['tot','bud','tim','hnd'].forEach(id=>{const e=document.getElementById(id);if(e)e.onchange=()=>{const s=G.settings;s.total=+document.getElementById('tot').value;s.budgets=document.getElementById('bud').value.split(',').map(Number);s.timer=+document.getElementById('tim').value;s.hand=+document.getElementById('hnd').value}});
+  on('start',startGame);on('nextterm',nextTerm);on('again',()=>{G.phase='lobby';sync()});
+  on('sec',()=>{hideSecret=!hideSecret;render()});
+  app.querySelectorAll('.hand .card').forEach(e=>e.onclick=()=>{const i=+e.dataset.i,b=S.budgets[S.step];if(sel.includes(i))sel=sel.filter(x=>x!==i);else if(sel.length<b)sel.push(i);render()});
+  on('lay',()=>{send({t:'lay',idx:sel});sel=[]});
+  on('swap',()=>send({t:'swap'}));
+  on('next',()=>send({t:'next'}));
+  app.querySelectorAll('[data-g]').forEach(e=>e.onclick=()=>{const id=+e.dataset.g;rateOpen=rateOpen===id?null:id;render()});
+  app.querySelectorAll('[data-r]').forEach(e=>e.onclick=()=>{const[id,sc]=e.dataset.r.split(':').map(Number);rateOpen=null;send({t:'rate',id,score:sc})});
+  app.querySelectorAll('[data-ok]').forEach(e=>e.onclick=()=>send({t:'ok',id:+e.dataset.ok}));
+  const gf=document.getElementById('gf');if(gf)gf.onsubmit=e=>{e.preventDefault();const i=document.getElementById('guess');const t=clean(i.value);if(t)send({t:'guess',text:t});i.value='';i.focus()};
+}
+render();
+}
+</script>
+</body>
+</html>
