@@ -92,7 +92,7 @@ const PEERCFG={config:{iceServers:[{urls:'stun:stun.l.google.com:19302'},{urls:'
 function mkConn(send){const c={send,ondata:null,onclose:null,_d(d){c.ondata&&c.ondata(d)},_x(){c.onclose&&c.onclose()}};return c}
 
 /* ---------- Firebase-Server (wenn eingetragen), sonst PeerJS ---------- */
-const FB_CONFIG=null; // hier BlueMinds firebaseConfig eintragen
+const FB_CONFIG={apiKey:"AIzaSyBJwmeRFJu9m0BOlmv2Ri_1tvGrq8HiYb8",authDomain:"wortlos-1e2d3.firebaseapp.com",databaseURL:"https://wortlos-1e2d3-default-rtdb.europe-west1.firebasedatabase.app",projectId:"wortlos-1e2d3",storageBucket:"wortlos-1e2d3.firebasestorage.app",messagingSenderId:"974245520030",appId:"1:974245520030:web:9bf65b7724c9295cd2518f"};
 let FDB=null;try{if(FB_CONFIG&&window.firebase){firebase.initializeApp(FB_CONFIG);FDB=firebase.database()}}catch(x){FDB=null}
 function fbHost(code,onConn,onReady,onErr){
   const room=FDB.ref('rooms/'+code),cs={};
