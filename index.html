@@ -133,11 +133,14 @@ function joinRoom(code,onOpen,onErr){
 /* ---------- Host: hält den Spielstand ---------- */
 const conns=new Map();
 function genCode(){const L='ABCDEFGHJKLMNPQRSTUVWXYZ';return Array.from({length:4},()=>L[Math.floor(Math.random()*L.length)]).join('')}
-function hostStart(){
+const LOCAL={send:d=>{if(d&&d.t==='state'){S=d.s;S._at=Date.now();view='player';render()}}};
+const screens=new Set();
+function hostStart(name){
   const code=genCode();
-  G={code,players:{},order:[],phase:'lobby',settings:{total:8,budgets:[3,2,2,1,1,1,1],timer:60,hand:7},n:0,deck:[],sdeck:[],secret:'',step:0,stepState:'laying',hand:[],laid:[],guesses:[],gid:0,deadline:0,swapped:false,last:null,log:[]};
-  view='connecting';render();
-  hostListen(code,c=>{c.ondata=m=>onMsg(c,m);c.onclose=()=>{const p=G.players[conns.get(c)];conns.delete(c);if(p)p.online=false;sync()}},()=>{view='host';render()},e=>{err=e;view='home';render()});
+  G={code,hostPid:myPid,players:{},order:[],phase:'lobby',settings:{total:8,budgets:[3,2,2,1,1,1,1],timer:60,hand:7},n:0,deck:[],sdeck:[],secret:'',step:0,stepState:'laying',hand:[],laid:[],guesses:[],gid:0,deadline:0,swapped:false,last:null,log:[]};
+  G.players[myPid]={name,score:0,online:true};G.order.push(myPid);
+  store.set('wl-name',name);view='connecting';render();
+  hostListen(code,c=>{c.ondata=m=>onMsg(c,m);c.onclose=()=>{screens.delete(c);const p=G.players[conns.get(c)];conns.delete(c);if(p)p.online=false;sync()}},()=>{conns.set(LOCAL,myPid);conn={send:m=>onMsg(LOCAL,m)};sync()},e=>{err=e;view='home';render()});
 }
 const exPid=()=>G.order[G.n%G.order.length];
 function draw(k){const out=[],used=new Set([G.secret,...(G.options||[]),...G.laid.flat(),...G.hand]);while(out.length<k){if(!G.deck.length)G.deck=shuffle(DECK.filter(w=>!used.has(w)));const w=G.deck.pop();if(w&&!used.has(w)&&!out.includes(w))out.push(w)}return out}
@@ -149,6 +152,7 @@ function reveal(g){const pts=g?G.settings.budgets.length-G.step:0;const ex=G.pla
 function nextTerm(){G.n++;if(G.n>=G.settings.total)G.phase='end';else newTerm();sync()}
 function onMsg(c,m){
   if(!m||typeof m!=='object')return;
+  if(m.t==='screen'){screens.add(c);sync();return}
   if(m.t==='join'){const pid=clean(m.pid).slice(0,12);if(!pid)return;let p=G.players[pid];if(!p){if(G.order.length>=12)return;p=G.players[pid]={name:clean(m.name).slice(0,16)||'Gast',score:0};G.order.push(pid)}p.online=true;conns.set(c,pid);sync();return}
   const pid=conns.get(c);if(!pid||G.phase!=='play')return;
   const isEx=pid===exPid(),b=G.settings.budgets[G.step];
@@ -163,27 +167,32 @@ function onMsg(c,m){
 }
 function viewFor(pid){
   const isEx=G.phase==='play'&&pid===exPid();
-  return{code:G.code,phase:G.phase,n:G.n,total:G.settings.total,budgets:G.settings.budgets,step:G.step,stepState:G.stepState,laid:G.laid,
+  return{isHost:pid===G.hostPid,hostName:(G.players[G.hostPid]||{}).name,code:G.code,phase:G.phase,n:G.n,total:G.settings.total,budgets:G.settings.budgets,step:G.step,stepState:G.stepState,laid:G.laid,
     guesses:G.guesses.map(g=>({id:g.id,text:g.text,score:g.score,step:g.step,ok:!!g.ok,name:(G.players[g.pid]||{}).name,mine:g.pid===pid})),
     players:G.order.map(p=>({name:G.players[p].name,score:G.players[p].score,online:G.players[p].online,me:p===pid})),
     exName:G.order.length?(G.players[exPid()]||{}).name:'',isEx,secret:isEx?G.secret:null,hand:isEx&&(G.stepState==='laying'||G.stepState==='choosing')?G.hand:null,options:isEx&&G.stepState==='choosing'?G.options:null,
     remain:G.deadline&&G.stepState==='guessing'?Math.max(0,G.deadline-Date.now()):null,last:G.last,log:G.phase==='end'?G.log:null};
 }
-function sync(){for(const[c,pid]of conns)c.send({t:'state',s:viewFor(pid)});if(view==='host')render()}
-setInterval(()=>{if(!G||G.phase!=='play'||G.stepState!=='guessing'||!G.deadline)return;if(Date.now()>=G.deadline){advance();sync()}else if(view==='host')tick()},500);
+function screenState(){const o=JSON.parse(JSON.stringify({...G,deck:[],sdeck:[],hand:[],options:[],secret:''}));o.remain=G.deadline&&G.stepState==='guessing'?Math.max(0,G.deadline-Date.now()):0;return o}
+function sync(){for(const[c,pid]of conns)c.send({t:'state',s:viewFor(pid)});if(screens.size){const st=screenState();for(const c of screens)c.send({t:'screen',s:st})}}
+setInterval(()=>{if(view==='screen'||!G||G.phase!=='play'||G.stepState!=='guessing'||!G.deadline)return;if(Date.now()>=G.deadline){advance();sync()}},500);
 
 /* ---------- Spieler ---------- */
 function playerJoin(code,name){
   store.set('wl-name',name);view='connecting';err='';render();
   joinRoom(code,c=>{conn=c;c.ondata=m=>{if(m&&m.t==='state'){S=m.s;S._at=Date.now();view='player';render()}};c.onclose=()=>{err='Verbindung verloren. Seite neu laden und wieder beitreten.';view='home';render()};c.send({t:'join',pid:myPid,name})},e=>{err=e;view='home';render()});
 }
+function screenJoin(code){
+  view='connecting';err='';render();
+  joinRoom(code,c=>{conn=c;c.ondata=m=>{if(m&&m.t==='screen'){G=m.s;G.deadline=G.remain?Date.now()+G.remain:0;view='screen';render()}};c.onclose=()=>{err='Verbindung verloren. Seite neu laden.';view='home';render()};c.send({t:'screen'})},e=>{err=e;view='home';render()});
+}
 const send=m=>conn&&conn.send(m);
 let sel=[],hideSecret=false,rateOpen=null;
-setInterval(()=>{if(view==='player'&&S&&S.remain!=null)tick()},500);
+setInterval(()=>{if((view==='player'&&S&&S.remain!=null)||view==='screen')tick()},500);
 
 /* ---------- Darstellung ---------- */
 function remainOf(src){if(src===G)return G.deadline?Math.max(0,Math.ceil((G.deadline-Date.now())/1000)):null;if(!src||src.remain==null)return null;return Math.max(0,Math.ceil((src.remain-(Date.now()-src._at))/1000))}
-function tick(){const el=document.getElementById('tm');if(!el)return;const r=remainOf(view==='host'?G:S);if(r==null)return;el.textContent=r;el.classList.toggle('low',r<=10)}
+function tick(){const el=document.getElementById('tm');if(!el)return;const r=remainOf(view==='screen'?G:S);if(r==null)return;el.textContent=r;el.classList.toggle('low',r<=10)}
 function board(laid,budgets,step,stepState,exName){let h='';for(let i=0;i<=step;i++){const c=laid[i];h+=`<div class="step"><div class="lab">Runde ${i+1} · bis zu ${budgets[i]} ${budgets[i]===1?'Karte':'Karten'}</div><div class="cards">${c?(c.length?c.map(w=>`<div class="card">${esc(w)}</div>`).join(''):'<span class="muted">keine Karte gelegt</span>'):`<span class="muted">${esc(exName)} ${stepState==='choosing'?'sucht sich einen Begriff aus…':'sucht Karten aus…'}</span>`}</div></div>`}return h}
 const badge=s=>s?`<span class="heat" style="background:${heat(s)}">${s} · ${LBL[s]}</span>`:'<span class="heat" style="background:#3A3566;color:#FFF4E2">?</span>';
 function hotSort(gs,unratedFirst){const r=gs.slice().reverse();const k=g=>g.ok?11:(g.score||0);return r.sort((a,b)=>unratedFirst&&(!a.score)!==(!b.score)?(!a.score?-1:1):k(b)-k(a))}
@@ -192,49 +201,56 @@ function scoreboard(ps){return`<div class="players">${ps.slice().sort((a,b)=>b.s
 function hostView(){
   const url=location.href.split('#')[0].split('?')[0]+(TEST?'?test':'')+'#'+G.code;
   const ps=G.order.map(p=>({name:G.players[p].name,score:G.players[p].score,online:G.players[p].online}));
-  if(G.phase==='lobby'){const s=G.settings;return`<div class="grid two"><div class="panel center"><p class="lab">Handy raus, Seite öffnen und Code eingeben</p><div class="code">${G.code}</div><p class="muted" style="overflow-wrap:anywhere">${esc(url)}</p><div id="qr"></div></div>
-  <div class="panel">${LOGO_S}<p>Einer erklärt einen geheimen Begriff nur mit zufälligen Wortkarten. Alle anderen raten am Handy, der Erklärer bewertet jeden Tipp von 1 bis 10.</p><div class="lab" style="margin-top:14px">Dabei (${ps.length})</div>${ps.length?scoreboard(ps):'<p class="muted">Wartet auf Mitspieler…</p>'}
-  <label for="tot">Begriffe</label><select id="tot">${[4,6,8,10,12,16].map(n=>`<option${n===s.total?' selected':''}>${n}</option>`).join('')}</select>
+  if(G.phase==='lobby')return`<div class="grid two"><div class="panel center"><p class="lab">Handy raus, Seite öffnen und Code eingeben</p><div class="code">${G.code}</div><p class="muted" style="overflow-wrap:anywhere">${esc(url)}</p><div id="qr"></div></div>
+  <div class="panel">${LOGO_S}<p>Einer erklärt einen geheimen Begriff nur mit Wortkarten. Alle anderen raten am Handy, der Erklärer bewertet jeden Tipp von 1 bis 10.</p><div class="lab" style="margin-top:14px">Dabei (${ps.length})</div>${scoreboard(ps)}<p class="muted" style="margin-top:14px">${esc(G.players[G.hostPid].name)} startet das Spiel am Handy.</p></div></div>`;
+  return hostPlay(ps);
+}
+function settingsForm(){const s=G.settings;return`  <label for="tot">Begriffe</label><select id="tot">${[4,6,8,10,12,16].map(n=>`<option${n===s.total?' selected':''}>${n}</option>`).join('')}</select>
   <label for="bud">Karten pro Runde (immer 7 Runden)</label><select id="bud">${['3,2,2,1,1,1,1','2,2,2,1,1,1,1','3,3,2,2,1,1,1','2,2,2,2,2,2,2','1,1,1,1,1,1,1'].map(v=>`<option${v===s.budgets.join(',')?' selected':''}>${v}</option>`).join('')}</select>
   <label for="hnd">Handkarten zur Auswahl</label><select id="hnd">${[5,7,10].map(n=>`<option${n===s.hand?' selected':''}>${n}</option>`).join('')}</select>
   <label for="tim">Zeit zum Raten pro Runde</label><select id="tim">${[[30,'30 Sek.'],[45,'45 Sek.'],[60,'60 Sek.'],[90,'90 Sek.'],[0,'ohne Timer']].map(([v,t])=>`<option value="${v}"${v===s.timer?' selected':''}>${t}</option>`).join('')}</select>
-  <div class="row" style="margin-top:16px"><button id="start"${ps.length<2?' disabled':''}>${ps.length<2?'Mindestens 2 Mitspieler':'Spiel starten'}</button></div></div></div>`}
-  const top=`<div class="bar"><span class="pill">Code ${G.code}</span><span class="pill">Begriff ${Math.min(G.n+1,G.settings.total)}/${G.settings.total}</span>${G.phase==='play'?`<span class="pill">Erklärt: ${esc(G.players[exPid()].name)}</span>`:''}${G.phase==='play'&&G.stepState==='guessing'&&G.deadline?`<span class="timer" id="tm">${remainOf(G)}</span>`:''}</div>`;
+  <div class="row" style="margin-top:16px"><button id="start"${G.order.length<2?' disabled':''}>${G.order.length<2?'Warte auf Mitspieler':'Spiel starten'}</button></div>`}
+function hostPlay(ps){  const top=`<div class="bar"><span class="pill">Code ${G.code}</span><span class="pill">Begriff ${Math.min(G.n+1,G.settings.total)}/${G.settings.total}</span>${G.phase==='play'?`<span class="pill">Erklärt: ${esc(G.players[exPid()].name)}</span>`:''}${G.phase==='play'&&G.stepState==='guessing'&&G.deadline?`<span class="timer" id="tm">${remainOf(G)}</span>`:''}</div>`;
   if(G.phase==='play')return top+`<div class="grid two"><div class="panel">${board(G.laid,G.settings.budgets,G.step,G.stepState,G.players[exPid()].name)}</div><div class="panel"><div class="lab">Tipps</div>${feed(G.guesses.map(g=>({...g,name:G.players[g.pid].name})))}</div></div><div style="margin-top:16px">${scoreboard(ps)}</div>`;
-  if(G.phase==='reveal'){const L=G.last;return top+`<div class="center"><p class="lab">${L.winner?esc(L.winner)+' hat es erraten! +'+L.pts+' für '+esc(L.winner)+' und '+esc(L.ex):'Nicht erraten'}</p><div class="disp big" style="color:${L.winner?'var(--ok)':'var(--y)'}">${esc(L.word)}</div></div><div class="grid two" style="margin-top:16px"><div class="panel">${board(G.laid,G.settings.budgets,G.step,'done','')}</div><div class="panel"><div class="lab">Alle Tipps</div>${feed(L.guesses.map(g=>({...g,name:G.players[g.pid].name})))}</div></div><div class="row" style="margin-top:16px"><button id="nextterm">${G.n+1>=G.settings.total?'Zum Ergebnis':'Nächster Begriff'}</button></div>`}
-  if(G.phase==='end')return`<div class="center"><p class="lab">Endstand</p><h1>${esc((ps.slice().sort((a,b)=>b.score-a.score)[0]||{}).name)} gewinnt!</h1></div><div class="grid two" style="margin-top:16px"><div class="panel">${ps.slice().sort((a,b)=>b.score-a.score).map((p,i)=>`<div class="rank"><span>${i+1}. ${esc(p.name)}</span><span>${p.score}</span></div>`).join('')}</div><div class="panel"><div class="lab">Alle Begriffe</div>${G.log.map(l=>`<div class="rank" style="font-size:16px"><span>${esc(l.word)} <span class="muted">· ${esc(l.cards.join(', '))}</span></span><span>${l.winner?esc(l.winner):'✗'}</span></div>`).join('')}</div></div><div class="row" style="margin-top:16px"><button id="again">Neue Runde mit allen</button></div>`;
+  if(G.phase==='reveal'){const L=G.last;return top+`<div class="center"><p class="lab">${L.winner?esc(L.winner)+' hat es erraten! +'+L.pts+' für '+esc(L.winner)+' und '+esc(L.ex):'Nicht erraten'}</p><div class="disp big" style="color:${L.winner?'var(--ok)':'var(--y)'}">${esc(L.word)}</div></div><div class="grid two" style="margin-top:16px"><div class="panel">${board(G.laid,G.settings.budgets,G.step,'done','')}</div><div class="panel"><div class="lab">Alle Tipps</div>${feed(L.guesses.map(g=>({...g,name:G.players[g.pid].name})))}</div></div>`}
+  if(G.phase==='end')return`<div class="center"><p class="lab">Endstand</p><h1>${esc((ps.slice().sort((a,b)=>b.score-a.score)[0]||{}).name)} gewinnt!</h1></div><div class="grid two" style="margin-top:16px"><div class="panel">${ps.slice().sort((a,b)=>b.score-a.score).map((p,i)=>`<div class="rank"><span>${i+1}. ${esc(p.name)}</span><span>${p.score}</span></div>`).join('')}</div><div class="panel"><div class="lab">Alle Begriffe</div>${G.log.map(l=>`<div class="rank" style="font-size:16px"><span>${esc(l.word)} <span class="muted">· ${esc(l.cards.join(', '))}</span></span><span>${l.winner?esc(l.winner):'✗'}</span></div>`).join('')}</div></div>`;
   return'';
 }
 function playerView(){
   const s=S,top=`<div class="bar"><span class="pill">${esc((s.players.find(p=>p.me)||{}).name)} · ${(s.players.find(p=>p.me)||{}).score||0} P.</span>${s.phase==='play'||s.phase==='reveal'?`<span class="pill">Begriff ${Math.min(s.n+1,s.total)}/${s.total}</span>`:''}${s.remain!=null?`<span class="timer" id="tm">${remainOf(s)}</span>`:''}</div>`;
-  if(s.phase==='lobby')return top+`<div class="panel center"><h2>Du bist drin!</h2><p>Warte, bis das Spiel auf dem großen Bildschirm startet.</p><div style="margin-top:12px">${scoreboard(s.players)}</div></div>`;
+  if(s.phase==='lobby'&&s.isHost){const url=location.href.split('#')[0].split('?')[0]+(TEST?'?test':'')+'#'+s.code;return top+`<div class="panel center"><p class="lab">Raumcode für die anderen</p><div class="code" style="font-size:clamp(56px,20vw,96px)">${s.code}</div><p class="muted" style="overflow-wrap:anywhere">${esc(url)}</p><div id="qr"></div><p class="muted">Optional: Laptop oder Fernseher als großen Bildschirm verbinden, mit "Als Bildschirm verbinden".</p></div><div class="panel" style="margin-top:14px"><div class="lab">Dabei (${s.players.length})</div>${scoreboard(s.players)}${settingsForm()}</div>`}
+  if(s.phase==='lobby')return top+`<div class="panel center"><h2>Du bist drin!</h2><p>Warte, bis ${esc(s.hostName)} das Spiel startet.</p><div style="margin-top:12px">${scoreboard(s.players)}</div></div>`;
   if(s.phase==='play'&&s.isEx&&s.stepState==='choosing')return top+`<div class="lab">Deine ${s.hand.length} Karten</div><div class="cards">${s.hand.map(w=>`<div class="card">${esc(w)}</div>`).join('')}</div><h2 style="margin:22px 0 6px">Welchen Begriff erklärst du?</h2><p class="muted">Such dir den aus, der am besten zu deinen Karten passt.</p><div class="feed" style="margin-top:12px">${s.options.map((w,i)=>`<button class="secret" style="width:100%" data-pick="${i}"><span class="w">${esc(w)}</span></button>`).join('')}</div>`;
   if(s.phase==='play'&&s.isEx){const b=s.budgets[s.step];let h=top+`<div class="secret" id="sec"><div class="lab" style="color:#C81E2A">${hideSecret?'Antippen zum Anzeigen':'Dein Begriff · Runde '+(s.step+1)+'/'+s.budgets.length}</div><div class="w">${hideSecret?'• • •':esc(s.secret)}</div></div>`;
     if(s.stepState==='laying'){h+=`<p style="margin-top:14px"><b>Lege mindestens 1, höchstens ${b} ${b===1?'Karte':'Karten'}.</b></p><div class="cards hand">${s.hand.map((w,i)=>`<button class="card${sel.includes(i)?' sel':''}" data-i="${i}">${esc(w)}</button>`).join('')}</div><div class="row" style="margin-top:14px"><button id="lay"${sel.length?'':' disabled'}>${sel.length?sel.length+(sel.length===1?' Karte':' Karten')+' legen':'Karte wählen'}</button></div>`}
     else{const gs=hotSort(s.guesses,true);h+=`<p style="margin-top:14px"><b>Tipp antippen, dann bewerten oder ✓ für richtig.</b></p><div class="feed">${gs.length?gs.map(g=>`<div class="gx"><div class="g" style="background:none;padding:0" data-g="${g.id}"><div><b>${esc(g.text)}</b><small>${esc(g.name)}</small></div>${badge(g.score)}</div>${rateOpen===g.id||!g.score?`<div class="rate">${Array.from({length:10},(_,i)=>`<button style="background:${heat(i+1)}" class="${g.score===i+1?'on':''}" data-r="${g.id}:${i+1}">${i+1}</button>`).join('')}<button class="ok" data-ok="${g.id}">✓</button></div>`:''}</div>`).join(''):'<p class="muted">Warte auf Tipps…</p>'}</div><div class="row" style="margin-top:14px"><button class="ghost" id="next">${s.step+1<s.budgets.length?'Weiter: neue Karten':'Aufgeben und aufdecken'}</button></div>`}
     return h+`<div class="panel" style="margin-top:14px">${board(s.laid,s.budgets,s.step,s.stepState,'Du')}</div>`}
   if(s.phase==='play'){const mine=s.guesses.filter(g=>g.mine);const mg=maxG(s.step,s.budgets.length,s.players.length),left=mg-s.guesses.filter(g=>g.mine&&g.step===s.step).length;return top+`<div class="panel">${board(s.laid,s.budgets,s.step,s.stepState,s.exName)}</div>${s.stepState==='guessing'?(left>0?`<p class="muted" style="margin:14px 0 0">${mg>1?(s.step===s.budgets.length-1?'Letzte Runde: ':'')+'Noch '+left+' von '+mg+' Tipps':'Du hast 1 Tipp in dieser Runde'}</p><form id="gf" class="row" style="margin-top:14px"><input id="guess" placeholder="Dein Tipp" autocomplete="off" maxlength="40" enterkeyhint="send"><button style="flex:0 0 auto">Raten</button></form>`:`<p class="muted" style="margin-top:14px">${mg>1?'Deine Tipps sind raus. Warte auf die nächste Runde.':'Dein Tipp ist raus. Warte auf die nächste Runde.'}</p>`):`<p class="muted" style="margin-top:14px">${esc(s.exName)} ${s.stepState==='choosing'?'sucht sich gerade einen Begriff aus.':'sucht gerade Karten aus.'}</p>`}<div class="lab" style="margin-top:14px">Alle Tipps</div>${feed(s.guesses)}`}
-  if(s.phase==='reveal'){const L=s.last;return top+`<div class="center panel"><p class="lab">${L.winner?esc(L.winner)+' hat es erraten!':'Nicht erraten'}</p><div class="disp" style="font-size:clamp(40px,12vw,72px);color:${L.winner?'var(--ok)':'var(--y)'}">${esc(L.word)}</div><p class="muted">Gleich geht's weiter.</p></div><div style="margin-top:14px">${scoreboard(s.players)}</div>`}
-  if(s.phase==='end')return top+`<div class="panel"><h2>Endstand</h2>${s.players.slice().sort((a,b)=>b.score-a.score).map((p,i)=>`<div class="rank"><span>${i+1}. ${esc(p.name)}${p.me?' (du)':''}</span><span>${p.score}</span></div>`).join('')}</div>`;
+  if(s.phase==='reveal'){const L=s.last;return top+`<div class="center panel"><p class="lab">${L.winner?esc(L.winner)+' hat es erraten!':'Nicht erraten'}</p><div class="disp" style="font-size:clamp(40px,12vw,72px);color:${L.winner?'var(--ok)':'var(--y)'}">${esc(L.word)}</div>${s.isHost?'':`<p class="muted">${esc(s.hostName)} startet den nächsten Begriff.</p>`}</div>${s.isHost?`<div class="row" style="margin-top:14px"><button id="nextterm">${s.n+1>=s.total?'Zum Ergebnis':'Nächster Begriff'}</button></div>`:''}<div style="margin-top:14px">${scoreboard(s.players)}</div>`}
+  if(s.phase==='end')return top+`<div class="panel"><h2>Endstand</h2>${s.players.slice().sort((a,b)=>b.score-a.score).map((p,i)=>`<div class="rank"><span>${i+1}. ${esc(p.name)}${p.me?' (du)':''}</span><span>${p.score}</span></div>`).join('')}</div>${s.isHost?'<div class="row" style="margin-top:14px"><button id="again">Neue Runde mit allen</button></div>':''}`;
   return top;
 }
 function homeView(){const code=(location.hash.slice(1)||'').toUpperCase().replace(/[^A-Z]/g,'').slice(0,4);return`<div class="narrow" style="margin:0 auto">${LOGO}<p style="font-size:20px;font-weight:700;color:var(--y)">Erklär es. Ohne ein einziges Wort.</p><p class="muted">Prototyp von BlueMind Games.</p>
-<form id="jf" class="panel" style="margin-top:18px"><h2>Mitspielen</h2><label for="jc">Raumcode</label><input id="jc" value="${esc(code)}" maxlength="4" autocapitalize="characters" autocomplete="off" placeholder="z. B. KXTP"><label for="jn">Dein Name</label><input id="jn" value="${esc(store.get('wl-name')||'')}" maxlength="16" autocomplete="off"><div class="row" style="margin-top:14px"><button>Beitreten</button></div></form>
-<div class="panel" style="margin-top:16px"><h2>Großer Bildschirm</h2><p>Öffne die Seite am Laptop oder Fernseher und starte dort den Raum. Alle anderen treten mit dem Handy bei.</p><div class="row" style="margin-top:10px"><button class="ghost" id="host">Neuen Raum starten</button></div></div>${err?`<div class="err">${esc(err)}</div>`:''}</div>`}
+<form id="jf" class="panel" style="margin-top:18px"><label for="jn" style="margin-top:0">Dein Name</label><input id="jn" value="${esc(store.get('wl-name')||'')}" maxlength="16" autocomplete="off">
+${code?'':'<div class="row" style="margin-top:14px"><button type="button" id="host">Neues Spiel starten</button></div><p class="muted" style="margin:16px 0 0">Oder einem Spiel beitreten:</p>'}
+<label for="jc">Raumcode</label><input id="jc" value="${esc(code)}" maxlength="4" autocapitalize="characters" autocomplete="off" placeholder="z. B. KXTP"><div class="row" style="margin-top:14px"><button${code?'':' class="ghost"'}>Beitreten</button></div></form>
+<div class="panel" style="margin-top:16px"><h2>Großer Bildschirm (optional)</h2><p>Laptop oder Fernseher zeigt Karten und Tipps für alle. Raumcode oben eingeben, dann hier tippen.</p><div class="row" style="margin-top:10px"><button class="ghost" id="screen">Als Bildschirm verbinden</button></div></div>${err?`<div class="err">${esc(err)}</div>`:''}</div>`}
 function render(){
   const a=document.activeElement,keep=a&&a.id==='guess'?{v:a.value,s:a.selectionStart}:null;
-  let h=view==='home'?homeView():view==='connecting'?'<div class="center" style="padding-top:20vh"><h2>Verbinde…</h2></div>':view==='host'?hostView():view==='player'&&S?playerView():'';
-  app.innerHTML=`<div class="wrap ${view==='host'?'host':''}">${h}</div>`;
+  let h=view==='home'?homeView():view==='connecting'?'<div class="center" style="padding-top:20vh"><h2>Verbinde…</h2></div>':view==='screen'&&G?hostView():view==='player'&&S?playerView():'';
+  app.innerHTML=`<div class="wrap ${view==='screen'?'host':''}">${h}</div>`;
   if(keep){const i=document.getElementById('guess');if(i){i.value=keep.v;i.focus();try{i.setSelectionRange(keep.s,keep.s)}catch(e){}}}
   bind();
 }
 function bind(){
   const on=(id,f)=>{const e=document.getElementById(id);if(e)e.onclick=f};
-  on('host',hostStart);
+  const nm=()=>clean((document.getElementById('jn')||{}).value||'').slice(0,16),cd=()=>((document.getElementById('jc')||{}).value||'').toUpperCase().replace(/[^A-Z]/g,'');
+  on('host',()=>{const n=nm();if(!n){err='Bitte gib deinen Namen ein.';render();return}hostStart(n)});
+  on('screen',()=>{const c=cd();if(c.length!==4){err='Gib zuerst den Raumcode ein (4 Buchstaben).';render();return}screenJoin(c)});
   const jf=document.getElementById('jf');if(jf)jf.onsubmit=e=>{e.preventDefault();const c=document.getElementById('jc').value.toUpperCase().replace(/[^A-Z]/g,''),n=clean(document.getElementById('jn').value).slice(0,16);if(c.length!==4){err='Der Code hat 4 Buchstaben.';render();return}if(!n){err='Bitte gib deinen Namen ein.';render();return}playerJoin(c,n)};
   const qr=document.getElementById('qr');if(qr&&window.QRCode){new QRCode(qr,{text:location.href.split('#')[0].split('?')[0]+(TEST?'?test':'')+'#'+G.code,width:180,height:180})}
   ['tot','bud','tim','hnd'].forEach(id=>{const e=document.getElementById(id);if(e)e.onchange=()=>{const s=G.settings;s.total=+document.getElementById('tot').value;s.budgets=document.getElementById('bud').value.split(',').map(Number);s.timer=+document.getElementById('tim').value;s.hand=+document.getElementById('hnd').value}});
-  on('start',startGame);on('nextterm',nextTerm);on('again',()=>{G.phase='lobby';sync()});
+  on('start',()=>{if(G&&G.order.length>=2)startGame()});on('nextterm',nextTerm);on('again',()=>{G.phase='lobby';sync()});
   on('sec',()=>{hideSecret=!hideSecret;render()});
   app.querySelectorAll('.hand .card').forEach(e=>e.onclick=()=>{const i=+e.dataset.i,b=S.budgets[S.step];if(sel.includes(i))sel=sel.filter(x=>x!==i);else if(sel.length<b)sel.push(i);render()});
   on('lay',()=>{send({t:'lay',idx:sel});sel=[]});
