@@ -86,11 +86,12 @@ let myPid=null;try{myPid=sessionStorage.getItem('wl-pid')}catch(e){}if(!myPid){m
 let view='home',err='',G=null,S=null,conn=null,qrDone=false;
 
 /* ---------- Transport: PeerJS, oder BroadcastChannel im Testmodus ---------- */
+const PEERCFG={config:{iceServers:[{urls:'stun:stun.l.google.com:19302'},{urls:'stun:stun.cloudflare.com:3478'},{urls:'stun:openrelay.metered.ca:80'},{urls:['turn:openrelay.metered.ca:80','turn:openrelay.metered.ca:443','turn:openrelay.metered.ca:443?transport=tcp'],username:'openrelayproject',credential:'openrelayproject'}]}};
 function mkConn(send){const c={send,ondata:null,onclose:null,_d(d){c.ondata&&c.ondata(d)},_x(){c.onclose&&c.onclose()}};return c}
 function hostListen(code,onConn,onReady,onErr){
   if(TEST){const bc=new BroadcastChannel(PFX+code),cs={};bc.onmessage=e=>{const m=e.data;if(m.to!=='host')return;let c=cs[m.from];if(m.bye){if(c){c._x();delete cs[m.from]}return}if(!c){c=cs[m.from]=mkConn(d=>bc.postMessage({to:m.from,d}));onConn(c)}c._d(m.d)};setTimeout(onReady,0);return}
   if(!window.Peer){onErr('Verbindung konnte nicht geladen werden.');return}
-  const peer=new Peer(PFX+code);
+  const peer=new Peer(PFX+code,PEERCFG);
   peer.on('open',onReady);
   peer.on('error',e=>onErr(e.type==='unavailable-id'?'Code schon vergeben, bitte neu laden.':'Verbindungsfehler: '+e.type));
   peer.on('connection',pc=>{const c=mkConn(d=>{try{pc.send(d)}catch(x){}});pc.on('open',()=>onConn(c));pc.on('data',d=>c._d(d));pc.on('close',()=>c._x())});
@@ -98,9 +99,9 @@ function hostListen(code,onConn,onReady,onErr){
 function joinRoom(code,onOpen,onErr){
   if(TEST){const id='t'+Math.random().toString(36).slice(2),bc=new BroadcastChannel(PFX+code);const c=mkConn(d=>bc.postMessage({to:'host',from:id,d}));bc.onmessage=e=>{if(e.data.to===id)c._d(e.data.d)};addEventListener('pagehide',()=>bc.postMessage({to:'host',from:id,bye:1}));setTimeout(()=>onOpen(c),30);return}
   if(!window.Peer){onErr('Verbindung konnte nicht geladen werden.');return}
-  const peer=new Peer();
+  const peer=new Peer(PEERCFG);let ok=false;const slow=setTimeout(()=>{if(!ok)onErr('Verbindung hängt. Tipp: Alle ins gleiche WLAN, dann neu laden.')},12000);
   peer.on('error',e=>onErr(e.type==='peer-unavailable'?'Raum nicht gefunden. Code prüfen.':'Verbindungsfehler: '+e.type));
-  peer.on('open',()=>{const pc=peer.connect(PFX+code,{reliable:true});const c=mkConn(d=>{try{pc.send(d)}catch(x){}});pc.on('open',()=>onOpen(c));pc.on('data',d=>c._d(d));pc.on('close',()=>c._x())});
+  peer.on('open',()=>{const pc=peer.connect(PFX+code,{reliable:true});const c=mkConn(d=>{try{pc.send(d)}catch(x){}});pc.on('open',()=>{ok=true;clearTimeout(slow);onOpen(c)});pc.on('data',d=>c._d(d));pc.on('close',()=>c._x())});
 }
 
 /* ---------- Host: hält den Spielstand ---------- */
