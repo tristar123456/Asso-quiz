@@ -64,6 +64,8 @@ label{display:block;font-weight:700;font-size:14px;color:var(--mute);margin:12px
 <body>
 <div id="app"></div>
 <script src="https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-database-compat.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
 <script>
 {
@@ -88,7 +90,30 @@ let view='home',err='',G=null,S=null,conn=null,qrDone=false;
 /* ---------- Transport: PeerJS, oder BroadcastChannel im Testmodus ---------- */
 const PEERCFG={config:{iceServers:[{urls:'stun:stun.l.google.com:19302'},{urls:'stun:stun.cloudflare.com:3478'},{urls:'stun:openrelay.metered.ca:80'},{urls:['turn:openrelay.metered.ca:80','turn:openrelay.metered.ca:443','turn:openrelay.metered.ca:443?transport=tcp'],username:'openrelayproject',credential:'openrelayproject'}]}};
 function mkConn(send){const c={send,ondata:null,onclose:null,_d(d){c.ondata&&c.ondata(d)},_x(){c.onclose&&c.onclose()}};return c}
+
+/* ---------- Firebase-Server (wenn eingetragen), sonst PeerJS ---------- */
+const FB_CONFIG=null; // hier BlueMinds firebaseConfig eintragen
+let FDB=null;try{if(FB_CONFIG&&window.firebase){firebase.initializeApp(FB_CONFIG);FDB=firebase.database()}}catch(x){FDB=null}
+function fbHost(code,onConn,onReady,onErr){
+  const room=FDB.ref('rooms/'+code),cs={};
+  room.child('meta').set({t:firebase.database.ServerValue.TIMESTAMP}).then(onReady,()=>onErr('Server nicht erreichbar.'));
+  room.onDisconnect().remove();
+  room.child('toHost').on('child_added',snap=>{const m=snap.val();snap.ref.remove();if(!m||!m.from)return;let c=cs[m.from];
+    if(m.bye){if(c){c._x();delete cs[m.from]}return}
+    if(!c){const out=room.child('toPlayer/'+m.from);c=cs[m.from]=mkConn(d=>{out.push(JSON.stringify(d))});onConn(c)}
+    c._d(JSON.parse(m.d))});
+}
+function fbJoin(code,onOpen,onErr){
+  const room=FDB.ref('rooms/'+code);
+  room.child('meta').once('value').then(v=>{if(!v.exists()){onErr('Raum nicht gefunden. Code prüfen.');return}
+    const id='p'+Math.random().toString(36).slice(2,10),toHost=room.child('toHost'),inbox=room.child('toPlayer/'+id);
+    const c=mkConn(d=>{toHost.push({from:id,d:JSON.stringify(d)})});
+    inbox.on('child_added',snap=>{const d=snap.val();snap.ref.remove();try{c._d(JSON.parse(d))}catch(x){}});
+    toHost.push().onDisconnect().set({from:id,bye:1});inbox.onDisconnect().remove();
+    onOpen(c)},()=>onErr('Server nicht erreichbar.'));
+}
 function hostListen(code,onConn,onReady,onErr){
+  if(!TEST&&FDB){fbHost(code,onConn,onReady,onErr);return}
   if(TEST){const bc=new BroadcastChannel(PFX+code),cs={};bc.onmessage=e=>{const m=e.data;if(m.to!=='host')return;let c=cs[m.from];if(m.bye){if(c){c._x();delete cs[m.from]}return}if(!c){c=cs[m.from]=mkConn(d=>bc.postMessage({to:m.from,d}));onConn(c)}c._d(m.d)};setTimeout(onReady,0);return}
   if(!window.Peer){onErr('Verbindung konnte nicht geladen werden.');return}
   const peer=new Peer(PFX+code,PEERCFG);
@@ -97,6 +122,7 @@ function hostListen(code,onConn,onReady,onErr){
   peer.on('connection',pc=>{const c=mkConn(d=>{try{pc.send(d)}catch(x){}});pc.on('open',()=>onConn(c));pc.on('data',d=>c._d(d));pc.on('close',()=>c._x())});
 }
 function joinRoom(code,onOpen,onErr){
+  if(!TEST&&FDB){fbJoin(code,onOpen,onErr);return}
   if(TEST){const id='t'+Math.random().toString(36).slice(2),bc=new BroadcastChannel(PFX+code);const c=mkConn(d=>bc.postMessage({to:'host',from:id,d}));bc.onmessage=e=>{if(e.data.to===id)c._d(e.data.d)};addEventListener('pagehide',()=>bc.postMessage({to:'host',from:id,bye:1}));setTimeout(()=>onOpen(c),30);return}
   if(!window.Peer){onErr('Verbindung konnte nicht geladen werden.');return}
   const peer=new Peer(PEERCFG);let ok=false;const slow=setTimeout(()=>{if(!ok)onErr('Verbindung hängt. Tipp: Alle ins gleiche WLAN, dann neu laden.')},12000);
